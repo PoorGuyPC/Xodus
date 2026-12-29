@@ -109,7 +109,7 @@ def main():
             row['downloaded_sha256'] = digest(data)
         rows.append(row)
         state = 'DRIFT' if row['drifted'] else 'ok'
-        print(f"{state:5} {name:24} pinned {version:20} live {row['current_version']}")
+        print(f"{state:5} {name:24} pinned {version:20} live {row['current_version']} sha256={row['current_repo_sha256']}")
     if args.report:
         args.report.write_text(json.dumps(rows, indent=2) + '\n')
     return 0
