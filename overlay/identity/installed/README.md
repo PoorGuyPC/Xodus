@@ -43,6 +43,10 @@ The deterministic setup changes add four graphical operations:
    This works for both udev and systemd initramfs images: `plymouth` goes after
    `kms` (or after `udev`/`systemd` without `kms`) and must precede `encrypt` or
    `sd-encrypt`. The deprecated `sd-plymouth` and `plymouth-encrypt` hooks fail closed.
+   If the target's Plymouth mkinitcpio hook requires a distro logo that its
+   filesystem package does not install (Manjaro's rebuild wants
+   `/usr/share/pixmaps/manjaro-logo.png`), that reviewed path alone is filled
+   with the Xodus mark; any other missing hook file fails closed.
    Select `xodus` and rebuild the initramfs at the existing Plymouth step. Failure
    to build or select the theme aborts installation.
 3. Select the Xodus GRUB theme at the existing theme configuration step.

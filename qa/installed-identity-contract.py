@@ -198,6 +198,26 @@ class PayloadContract(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'after the disk unlock prompt'):
                     self.hooks_after_boot(hooks)
 
+    def test_distro_plymouth_logo_filled_with_xodus_mark(self):
+        write(self.target, payload.PLYMOUTH_INSTALL_HOOK,
+              "map add_file \\\n    '/usr/share/plymouth/plymouthd.defaults' \\\n"
+              "    '/usr/share/pixmaps/manjaro-logo.png'\n")
+        self.install('boot')
+        self.assertEqual((self.target / 'usr/share/pixmaps/manjaro-logo.png').read_bytes(),
+                         (self.live / payload.PLYMOUTH_LOGO_SOURCE).read_bytes())
+
+    def test_present_distro_plymouth_logo_is_kept(self):
+        write(self.target, payload.PLYMOUTH_INSTALL_HOOK, "add_file '/usr/share/pixmaps/manjaro-logo.png'\n")
+        write(self.target, 'usr/share/pixmaps/manjaro-logo.png', b'distro logo\n')
+        self.install('boot')
+        self.assertEqual((self.target / 'usr/share/pixmaps/manjaro-logo.png').read_bytes(), b'distro logo\n')
+
+    def test_unreviewed_missing_plymouth_hook_file_fails(self):
+        write(self.target, payload.PLYMOUTH_INSTALL_HOOK, "add_file '/usr/share/pixmaps/other-logo.png'\n")
+        with self.assertRaisesRegex(ValueError, 'unreviewed missing file'):
+            self.install('boot')
+        self.assertFalse((self.target / 'usr/share/pixmaps/other-logo.png').exists())
+
     def test_reviewed_old_dock_skins_removed_and_originals_retained(self):
         seed_old_dock(self.target)
         self.install()

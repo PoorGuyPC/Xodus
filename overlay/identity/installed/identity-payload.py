@@ -576,6 +576,33 @@ def initramfs_hooks(target):
     return path, text[:match.start()] + 'HOOKS=(' + ' '.join(hooks) + ')' + text[match.end():]
 
 
+PLYMOUTH_INSTALL_HOOK = 'usr/lib/initcpio/install/plymouth'
+# Some distro rebuilds of plymouth (Manjaro's, which the pearOS package
+# sources can supply) hard-code a distro logo in their mkinitcpio hook that
+# only that distro's filesystem package installs. mkinitcpio then fails on
+# an Arch filesystem. Only these reviewed logo paths may be filled in, and
+# only with the Xodus mark; any other missing hook file fails closed.
+PLYMOUTH_LOGO_FALLBACKS = frozenset({'usr/share/pixmaps/manjaro-logo.png'})
+PLYMOUTH_LOGO_SOURCE = 'usr/share/pixmaps/xodus-app-icon.png'
+
+
+def plymouth_hook_logos(source, target):
+    hook = target / PLYMOUTH_INSTALL_HOOK
+    if not hook.exists() and not hook.is_symlink():
+        return []  # mkinitcpio itself reports a missing plymouth hook.
+    text = safe(target, PLYMOUTH_INSTALL_HOOK, True).read_text(encoding='utf-8', errors='replace')
+    wanted = sorted(set(re.findall(r'(?<![\w./-])/(usr/share/pixmaps/[A-Za-z0-9._-]+\.png)', text)))
+    updates = []
+    for relative in wanted:
+        path = safe(target, relative)
+        if path.is_file():
+            continue
+        if relative not in PLYMOUTH_LOGO_FALLBACKS:
+            fail('installed Plymouth hook needs an unreviewed missing file: ' + relative)
+        updates.append((path, safe(source, PLYMOUTH_LOGO_SOURCE, True).read_bytes(), 0o644, None))
+    return updates
+
+
 def release_link(target):
     path = target / 'etc/os-release'
     parent = path.parent
@@ -780,6 +807,7 @@ def install(source, target, expected_source, phase='full'):
     if phase == 'boot':
         hooks, contents = initramfs_hooks(target)
         updates.append((hooks, contents.encode(), 0o644, None))
+        updates.extend(plymouth_hook_logos(source, target))
     release = None
     removals, removal_directories = [], []
     receipt = None
