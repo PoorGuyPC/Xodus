@@ -19,6 +19,8 @@ import urllib.request
 REPO = Path(__file__).resolve().parents[1]
 MIRROR = 'https://mirror.pearos.xyz/main/x86_64/'
 DATABASE = 'pearos.db'
+# The mirror refuses Python's default client name; say who is asking.
+USER_AGENT = 'Xodus-QA/1 (+https://github.com/chewtoo22-rgb/Xodus)'
 
 
 def load(relative):
@@ -46,7 +48,8 @@ def pins():
 
 
 def fetch(url):
-    with urllib.request.urlopen(url, timeout=120) as response:
+    request = urllib.request.Request(url, headers={'User-Agent': USER_AGENT})
+    with urllib.request.urlopen(request, timeout=120) as response:
         return response.read()
 
 

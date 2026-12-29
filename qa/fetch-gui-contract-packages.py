@@ -7,6 +7,8 @@ from pathlib import Path
 import urllib.request
 
 REPO = Path(__file__).resolve().parents[1]
+# The mirror refuses Python's default client name; say who is asking.
+USER_AGENT = 'Xodus-QA/1 (+https://github.com/chewtoo22-rgb/Xodus)'
 
 
 def packages():
@@ -41,7 +43,8 @@ def fetch(directory):
             temporary = target.with_suffix('.download')
             if temporary.exists() or temporary.is_symlink():
                 raise ValueError('GUI download destination already exists: ' + str(temporary))
-            with urllib.request.urlopen(url, timeout=60) as source, temporary.open('xb') as output:
+            request = urllib.request.Request(url, headers={'User-Agent': USER_AGENT})
+            with urllib.request.urlopen(request, timeout=60) as source, temporary.open('xb') as output:
                 for chunk in iter(lambda: source.read(1024 * 1024), b''):
                     output.write(chunk)
             if digest(temporary) != sha:
