@@ -455,11 +455,22 @@ def verify_brand(root):
         'usr/share/color-schemes/Xodus.colors': 'Name=Xodus',
         'usr/share/grub/themes/Xodus/theme.txt': 'Xodus',
         'usr/share/plymouth/themes/xodus/xodus.plymouth': 'Name=Xodus',
-        'usr/lib/os-release': 'ID=xodus',
     }
     for relative, marker in checks.items():
         if marker not in safe(root, relative, True).read_text():
             fail('live identity is not applied: ' + relative)
+    # Settings staging writes every os-release value quoted (ID="xodus");
+    # os-release(5) allows either form, so compare the parsed value.
+    if os_release_id(safe(root, 'usr/lib/os-release', True).read_text()) != 'xodus':
+        fail('live identity is not applied: usr/lib/os-release')
+
+
+def os_release_id(text):
+    for line in text.splitlines():
+        match = re.fullmatch(r'ID=(?:"([^"\\$`]*)"|\'([^\']*)\'|([A-Za-z0-9._-]+))', line.strip())
+        if match:
+            return next(value for value in match.groups() if value is not None)
+    return None
 
 
 def capture(root):

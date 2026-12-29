@@ -86,7 +86,8 @@ def make_live(root):
         'usr/share/color-schemes/Xodus.colors': '[General]\nName=Xodus\n',
         'usr/share/grub/themes/Xodus/theme.txt': 'text="Xodus"\n',
         'usr/share/plymouth/themes/xodus/xodus.plymouth': 'Name=Xodus\n',
-        'usr/lib/os-release': 'NAME="Xodus"\nID=xodus\nVERSION="26.9"\n',
+        # Same quoting as the Settings release staging writes.
+        'usr/lib/os-release': 'NAME="Xodus"\nID="xodus"\nVERSION="26.9"\n',
         'usr/lib/xodus/build-info': 'XODUS_SOURCE_COMMIT=' + SOURCE + '\nXODUS_INSTALLER_COMMIT=' + derive.INSTALLER_COMMIT + '\n',
     }
     for relative, data in markers.items():
