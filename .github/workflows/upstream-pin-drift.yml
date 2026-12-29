@@ -1,0 +1,40 @@
+name: Upstream Pin Drift Report
+
+# Reports when pearOS has rebuilt a package that the identity overlay pins.
+# Read-only: it never edits locks. A reviewer moves a pin only after the
+# package contracts pass against the downloaded archive.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 9 * * 1'
+  pull_request:
+    paths:
+      - 'qa/upstream-pin-drift.py'
+      - '.github/workflows/upstream-pin-drift.yml'
+      - 'overlay/identity/**/source.lock.json'
+      - 'overlay/identity/settings/release-source.lock.json'
+      - 'overlay/identity/installer/calamares-source-checksums.json'
+
+permissions:
+  contents: read
+
+jobs:
+  drift-report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install zstd
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends zstd
+      - name: Compare overlay pins with the live pearOS repository
+        run: python3 qa/upstream-pin-drift.py --download drift-packages --report drift-report.json
+      - name: Upload drift report and current archives
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: upstream-pin-drift
+          path: |
+            drift-report.json
+            drift-packages/
+          if-no-files-found: ignore
+          retention-days: 14
