@@ -204,7 +204,7 @@ GtkTheme=Xodus-{mode}
     outputs['usr/share/licenses/xodus-toolkit/LICENSE'] = (HERE / 'LICENSE').read_bytes()
     outputs['usr/share/licenses/xodus-toolkit/NOTICE'] = (
         'Xodus toolkit themes and terminal palettes are original MIT-licensed work.\n'
-        'Input defaults come from pearos-settings26.7.0-4 (GPL3) and system-settings26.7.0-1 (GPLv3).\n'
+        'Input defaults come from pearos-settings26.7.0-4 (GPL3) and system-settings26.7.0-3 (GPLv3).\n'
         'Upstream source and author: https://github.com/pearOS-archlinux (Pear Software).\n'
         'Reviewed original selector, configuration, CSS and profile bytes are retained under upstream/.\n'
         'Existing installed package notices and licenses remain in place.\n').encode()

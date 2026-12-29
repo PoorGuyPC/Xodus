@@ -44,7 +44,7 @@ package code.
 | Archive | SHA-256 |
 | --- | --- |
 | `pearos-settings-26.7.0-4-x86_64.pkg.tar.zst` | `d2f993265cea5d7dffb8d3557ee9768e98bc796f95e907cb05840cb5a8b241e9` |
-| `pearos-dock-26.6.10-5-x86_64.pkg.tar.zst` | `662cda638466461cd0a5d5c58385bb85308b4ecfa15306d6d26e173579bbfac5` |
+| `pearos-dock-26.6.10-6-x86_64.pkg.tar.zst` | `f450fad1cd03f1600d3bf32aa83d632397aa5daa0b46cc15d2942aff05db86f1` |
 | `pearos-notch-26.6.1-1-x86_64.pkg.tar.zst` | `4251b0c484f9037a7ee306eb5696867d18039323a2216ee7bdd75cc2619b6b73` |
 
 Run the package contract on Linux with Python 3.14, whose tarfile module
@@ -86,7 +86,7 @@ window decoration retain their upstream runtime identifiers. Legal
 attribution and source/package identities are not visible product labels.
 
 Compiled application strings require rebuilding their sources. Installed
-`system-settings-26.7.0-1` provides `/usr/bin/systemsettings1` and
+`system-settings-26.7.0-3` provides `/usr/bin/systemsettings1` and
 `/usr/share/applications/pearos-systemsettings.desktop`; its Qt6 QML and C++
 sources are in `pearOS-archlinux/pkgbuilds/pearos-settings-app`.
 `system-overview-26.3-1` provides `/usr/bin/system-overview`; its sources

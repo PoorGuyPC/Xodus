@@ -1,8 +1,8 @@
 {
   "schema": 1,
   "package": "pearos-dock",
-  "version": "26.6.10-5",
-  "package_sha256": "662cda638466461cd0a5d5c58385bb85308b4ecfa15306d6d26e173579bbfac5",
+  "version": "26.6.10-6",
+  "package_sha256": "f450fad1cd03f1600d3bf32aa83d632397aa5daa0b46cc15d2942aff05db86f1",
   "source_files": {
     "ui/main.qml": "ce9e8b537828b41d848a787983714a3f9a0783000a2fab84a19f76911e6d6b13",
     "ui/ConfigAppearance.qml": "a74db61b2cf3c74fba12195dc31ef7fd97fce54fc82c130a320e7fb625cd6b5f",

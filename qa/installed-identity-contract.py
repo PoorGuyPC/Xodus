@@ -52,9 +52,9 @@ def old_dock_bytes():
         directory = os.environ.get('XODUS_GUI_PACKAGE_DIR')
         if not directory:
             raise ValueError('Set XODUS_GUI_PACKAGE_DIR for the reviewed installed Dock contract')
-        archive = Path(directory) / 'pearos-dock-26.6.10-5.pkg.tar.zst'
+        archive = Path(directory) / 'pearos-dock-26.6.10-6.pkg.tar.zst'
         if (archive.is_symlink() or not archive.is_file() or hashlib.sha256(archive.read_bytes()).hexdigest() !=
-                '662cda638466461cd0a5d5c58385bb85308b4ecfa15306d6d26e173579bbfac5'):
+                'f450fad1cd03f1600d3bf32aa83d632397aa5daa0b46cc15d2942aff05db86f1'):
             raise ValueError('Installed Dock fixture archive differs from its reviewed pin')
         with tempfile.TemporaryDirectory(prefix='xodus-reviewed-dock-package-') as temporary:
             root = Path(temporary)
