@@ -34,7 +34,7 @@ def make_fixture(root: Path) -> None:
                 '    rm -rf "${pacstrap_dir}/' + path + '"\n' for path in paths) + '}\n'
             builder.write_text(text, newline='\n')
     for relative in files:
-        if ".." in PurePosixPath(relative).parts or not relative.startswith("pear/"):
+        if ".." in PurePosixPath(relative).parts or not (relative.startswith("pear/") or relative == "packages/grub.default"):
             raise ValueError("unsafe fixture path")
         target = root / relative
         if target.exists() or target.is_symlink() or root not in target.resolve().parents:

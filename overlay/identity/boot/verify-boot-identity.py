@@ -72,14 +72,17 @@ def selected_theme(root: Path) -> None:
             "retained Plymouth default theme is not xodus")
 
 
-def grub(root: Path, hashes: dict[str, str]) -> None:
-    defaults = text(root, "etc/default/grub")
+def grub_defaults(defaults: str, label: str) -> None:
     require('GRUB_DISTRIBUTOR="Xodus"' in defaults and
             'GRUB_THEME="/usr/share/grub/themes/Xodus/theme.txt"' in defaults,
-            "installed GRUB identity/default theme changed")
+            f"{label} GRUB identity/default theme changed")
     cmdline = re.findall(r'^GRUB_CMDLINE_LINUX_DEFAULT="([^"]*)"$', defaults, re.M)
     require(len(cmdline) == 1 and "splash" in cmdline[0].split(),
-            "installed GRUB command line will not show the boot sequence")
+            f"{label} GRUB command line will not show the boot sequence")
+
+
+def grub(root: Path, hashes: dict[str, str]) -> None:
+    grub_defaults(text(root, "etc/default/grub"), "installed")
     require(regular(root, "usr/share/grub/themes/Xodus/theme.txt").read_bytes() ==
             (HERE / "grub-theme.txt").read_bytes(), "installed GRUB theme differs from reviewed source")
     match_asset(root, "usr/share/grub/themes/Xodus/background.png", "grub-background.png", hashes)
@@ -106,6 +109,8 @@ def source_root(root: Path, hashes: dict[str, str]) -> None:
     live = root / "pear/airootfs"
     theme(live, hashes)
     grub(live, hashes)
+    # The late pearOS cleanup step installs this copy into the image.
+    grub_defaults(text(root, "packages/grub.default"), "shipped")
     customize = text(live, "root/customize_airootfs.sh")
     require("plymouth-set-default-theme -R xodus" in customize and "-R pear-plymouth" not in customize,
             "Xodus theme is not selected before live initramfs regeneration")

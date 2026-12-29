@@ -112,6 +112,10 @@ def transform(root: Path) -> None:
         "syslinux_pxe": "pear/syslinux/archiso_pxe-linux.cfg",
         "customize": "pear/airootfs/root/customize_airootfs.sh",
         "grub_defaults": "pear/airootfs/etc/default/grub",
+        # build-binary's _cleanup_pacstrap_dir copies this file over the live
+        # root's /etc/default/grub after every identity hook, so it is the
+        # GRUB defaults the ISO really ships.
+        "grub_package_defaults": "packages/grub.default",
         "finalisation": "pear/airootfs/usr/local/bin/alg-finalisation",
         "grub_theme": "pear/airootfs/usr/share/grub/themes/pearOS/theme.txt",
         "initramfs_hooks": "pear/airootfs/etc/mkinitcpio.conf",
@@ -192,6 +196,16 @@ plymouth-set-default-theme -R xodus
                                  'GRUB_CMDLINE_LINUX_DEFAULT="loglevel=3 quiet audit=0"',
                                  'GRUB_CMDLINE_LINUX_DEFAULT="loglevel=3 quiet splash audit=0"',
                                  "installed splash command line")
+    new["grub_package_defaults"] = exact(old["grub_package_defaults"], 'GRUB_DISTRIBUTOR="Arch"',
+                                         'GRUB_DISTRIBUTOR="Xodus"', "shipped GRUB distributor")
+    new["grub_package_defaults"] = exact(new["grub_package_defaults"],
+                                         'GRUB_THEME="/usr/share/grub/themes/pearOS/theme.txt"',
+                                         'GRUB_THEME="/usr/share/grub/themes/Xodus/theme.txt"',
+                                         "shipped GRUB theme path")
+    new["grub_package_defaults"] = exact(new["grub_package_defaults"],
+                                         'GRUB_CMDLINE_LINUX_DEFAULT="loglevel=3 quiet"',
+                                         'GRUB_CMDLINE_LINUX_DEFAULT="loglevel=3 quiet splash"',
+                                         "shipped splash command line")
     new["finalisation"] = exact(old["finalisation"],
                                 'GRUB_DISTRIBUTOR="pearOS NiceC0re"',
                                 'GRUB_DISTRIBUTOR="Xodus"',
@@ -229,8 +243,9 @@ plymouth-set-default-theme -R xodus
         die("Ploader still exposes pearOS")
     if not (plymouth_dir / "frame-240.png").is_file():
         die("staged Plymouth animation is incomplete")
-    if 'GRUB_THEME="/usr/share/grub/themes/Xodus/theme.txt"' not in source["grub_defaults"].read_text():
-        die("installed GRUB theme path was not updated")
+    for key in ("grub_defaults", "grub_package_defaults"):
+        if 'GRUB_THEME="/usr/share/grub/themes/Xodus/theme.txt"' not in source[key].read_text():
+            die("installed GRUB theme path was not updated")
     print("Applied Xodus Ploader, BIOS, Plymouth and installed GRUB boot identity")
 
 
