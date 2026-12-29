@@ -11,8 +11,8 @@ standard terminal is opaque. ANSI red/green/yellow/blue distinctions remain.
 
 - `pearos-settings` 26.7.0-4, SHA256
   `d2f993265cea5d7dffb8d3557ee9768e98bc796f95e907cb05840cb5a8b241e9`.
-- `system-settings` 26.7.0-1, SHA256
-  `dfc36d4b044793485559f73caea0f9dc2eb032a233b95afa5d48e8dcc1d33024`.
+- `system-settings` 26.7.0-3, SHA256
+  `493251c7b10235c05d4b5080e58e72b943aeefedf9f7d9440285493964330de7`.
 
 All bytes are checked before mutation. Only the existing GTK light/dark selector
 and boolean preference may vary in the package template. GTK2's original Light
@@ -106,7 +106,7 @@ choices. Do not add toolkit defaults to an every-login reset.
 ```sh
 python3 qa/toolkit-identity-contract.py \
   --package /path/to/pearos-settings-26.7.0-4.pkg.tar.zst \
-  --switcher-package /path/to/system-settings-26.7.0-1.pkg.tar.zst
+  --switcher-package /path/to/system-settings-26.7.0-3.pkg.tar.zst
 xvfb-run -a python3 overlay/identity/toolkit/preview-toolkit.py \
   --gtk 3 --mode Dark --output /var/tmp/xodus-gtk3-dark.png
 xvfb-run -a python3 overlay/identity/toolkit/preview-toolkit.py \

@@ -5,8 +5,8 @@
   "archive_sha256": "d2f993265cea5d7dffb8d3557ee9768e98bc796f95e907cb05840cb5a8b241e9",
   "switcher": {
     "package": "system-settings",
-    "version": "26.7.0-1",
-    "archive_sha256": "dfc36d4b044793485559f73caea0f9dc2eb032a233b95afa5d48e8dcc1d33024"
+    "version": "26.7.0-3",
+    "archive_sha256": "493251c7b10235c05d4b5080e58e72b943aeefedf9f7d9440285493964330de7"
   },
   "files": {
     "etc/skel/.config/gtk-3.0/colors.css": {
@@ -110,8 +110,8 @@
       "normalized_sha256": "7e1dc1779007fc419734ed9e0076a969f4a402faea4b46a981a1db985844c546"
     },
     "usr/share/extras/system-settings/themeswitcher/kde-theme-switch.sh": {
-      "sha256": "9015a947ffcfef946b9ac14521f97b458cfc77f5dd1b87692b807e1c2aff49ac",
-      "normalized_sha256": "9015a947ffcfef946b9ac14521f97b458cfc77f5dd1b87692b807e1c2aff49ac"
+      "sha256": "4ea1dd5ad65d87fcfd67dc21b87d90427755579bc723b042d8b26010e0ca4e1b",
+      "normalized_sha256": "4ea1dd5ad65d87fcfd67dc21b87d90427755579bc723b042d8b26010e0ca4e1b"
     },
     "usr/share/extras/system-settings/themeswitcher/libadwaita": {
       "sha256": "cb39a398e5558c64965619cce9c1024dbe8ef72869f573ec32a3256b4d7559c8",

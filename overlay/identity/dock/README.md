@@ -22,7 +22,7 @@ python3 pear/xodus-dock/apply-dock-identity.py "$live_root"
 python3 pear/xodus-dock/apply-dock-identity.py "$live_root" --verify
 ```
 
-`source.lock.json` pins package `pearos-dock 26.6.10-5`, its archive SHA256,
+`source.lock.json` pins package `pearos-dock 26.6.10-6`, its archive SHA256,
 three complete source files, all 27 old skin files and the reviewed three
 patched source hashes. Every source and preference edit is checked before
 mutating the package. New user presets use the XML default `Xodus Dark`.
@@ -54,7 +54,7 @@ changes keep Breeze/Breeze Dark icons and preserve the existing KDE accent API.
 ```sh
 python3 qa/test_dock_identity.py
 XODUS_PREPARED_SETTINGS=/path/to/prepared python3 qa/test_dock_settings_source.py
-python3 qa/dock-identity-package-contract.py /path/to/pearos-dock-26.6.10-5.pkg.tar.zst
+python3 qa/dock-identity-package-contract.py /path/to/pearos-dock-26.6.10-6.pkg.tar.zst
 bash qa/dock-qml-contract.sh /path/to/prepared /path/to/render-output
 ```
 

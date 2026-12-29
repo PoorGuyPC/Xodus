@@ -100,12 +100,12 @@ jobs:
           bash qa/m1-visible-identity-contract.sh
           python3 qa/toolkit-identity-contract.py \
             --package "$XODUS_GUI_PACKAGE_DIR/pearos-settings-26.7.0-4.pkg.tar.zst" \
-            --switcher-package "$XODUS_GUI_PACKAGE_DIR/system-settings-26.7.0-1.pkg.tar.zst" -q
+            --switcher-package "$XODUS_GUI_PACKAGE_DIR/system-settings-26.7.0-3.pkg.tar.zst" -q
           python3 qa/control-center-package-contract.py "$XODUS_GUI_PACKAGE_DIR/pearos-settings-26.7.0-4.pkg.tar.zst"
-          python3 qa/dock-identity-package-contract.py "$XODUS_GUI_PACKAGE_DIR/pearos-dock-26.6.10-5.pkg.tar.zst"
+          python3 qa/dock-identity-package-contract.py "$XODUS_GUI_PACKAGE_DIR/pearos-dock-26.6.10-6.pkg.tar.zst"
           python3 qa/shell-identity-package-contract.py \
             "$XODUS_GUI_PACKAGE_DIR/pearos-settings-26.7.0-4.pkg.tar.zst" \
-            "$XODUS_GUI_PACKAGE_DIR/pearos-dock-26.6.10-5.pkg.tar.zst" \
+            "$XODUS_GUI_PACKAGE_DIR/pearos-dock-26.6.10-6.pkg.tar.zst" \
             "$XODUS_GUI_PACKAGE_DIR/pearos-notch-26.6.1-1.pkg.tar.zst" \
             --filesystem "$XODUS_GUI_PACKAGE_DIR/$(python3 -c 'import json; p=json.load(open("overlay/identity/settings/release-source.lock.json")); print("filesystem-"+p["version"]+".pkg.tar.zst")')"
 

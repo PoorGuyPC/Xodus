@@ -22,7 +22,7 @@ parser.add_argument('--filesystem', type=Path)
 args = parser.parse_args()
 repo = Path(__file__).resolve().parents[1]
 helper = repo / 'overlay/identity/apply-shell-identity.sh'
-versions = {'pearos-settings': '26.7.0-4', 'pearos-dock': '26.6.10-5',
+versions = {'pearos-settings': '26.7.0-4', 'pearos-dock': '26.6.10-6',
             'pearos-notch': '26.6.1-1'}
 release_lock = json.loads((repo / 'overlay/identity/settings/release-source.lock.json').read_text())
 filesystem_version = release_lock['version']

@@ -56,6 +56,18 @@ class BootIdentityTests(unittest.TestCase):
         path.write_text(path.read_text().replace('GRUB_DISTRIBUTOR="Arch"', 'GRUB_DISTRIBUTOR="Other"'))
         self.assert_rejected_without_writes("GRUB distributor")
 
+    def test_shipped_grub_defaults_drift_aborts_before_firmware_changes(self):
+        path = self.root / "packages/grub.default"
+        path.write_text(path.read_text().replace('GRUB_DISTRIBUTOR="Arch"', 'GRUB_DISTRIBUTOR="Other"'))
+        self.assert_rejected_without_writes("shipped GRUB distributor")
+
+    def test_shipped_grub_defaults_carry_xodus_identity(self):
+        apply.transform(self.root)
+        defaults = (self.root / "packages/grub.default").read_text()
+        self.assertIn('GRUB_DISTRIBUTOR="Xodus"', defaults)
+        self.assertIn('GRUB_THEME="/usr/share/grub/themes/Xodus/theme.txt"', defaults)
+        self.assertIn('GRUB_CMDLINE_LINUX_DEFAULT="loglevel=3 quiet splash"', defaults)
+
     def test_live_initramfs_without_plymouth_aborts_before_changes(self):
         path = self.root / "pear/airootfs/etc/mkinitcpio.conf"
         path.write_text(path.read_text().replace(" plymouth ", " "))

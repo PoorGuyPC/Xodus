@@ -131,6 +131,28 @@ def verify_pkglist(path: Path, packages: dict[str, tuple[str, tuple[str, ...]]])
     require(listed == from_db, "staged pkglist differs from installed pacman desc records")
 
 
+def describe_entry(path: Path) -> str:
+    """Say why a masked entry check failed, without following symlinks."""
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        parent = path.parent
+        while not parent.exists() and parent != parent.parent:
+            parent = parent.parent
+        return f"missing; nearest existing parent {parent}"
+    except PermissionError:
+        return "a parent directory is not readable by this user"
+    if stat.S_ISLNK(info.st_mode):
+        return "symlink"
+    if not stat.S_ISREG(info.st_mode):
+        return f"not a regular file (mode {stat.filemode(info.st_mode)})"
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except (PermissionError, UnicodeDecodeError) as exc:
+        return f"unreadable: {type(exc).__name__}"
+    return f"{len(lines)} lines, first {lines[:3]!r}"
+
+
 def verify_welcome_payload(xodus_root: Path, stage: Path) -> None:
     """Gate the M1 Welcome files only when this source checkout ships them."""
     source = xodus_root / "overlay/identity/welcome/xodus-welcome.cpp"
@@ -155,7 +177,7 @@ def verify_welcome_payload(xodus_root: Path, stage: Path) -> None:
         require(path.is_file() and not path.is_symlink() and
                 path.read_text(encoding="utf-8").splitlines() ==
                 ["[Desktop Entry]", "Hidden=true"],
-                f"upstream Welcome entry is not masked: {relative}")
+                f"upstream Welcome entry is not masked: {relative} ({describe_entry(path)})")
 
     for relative in ("usr/share/applications/xodus-welcome.desktop",
                      "etc/skel/.config/autostart/xodus-welcome.desktop",
