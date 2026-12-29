@@ -40,6 +40,9 @@ The deterministic setup changes add four graphical operations:
    disk wipe. A changed live payload fails before destructive work starts.
 2. Copy the Xodus boot theme before the first installed `mkinitcpio` operation.
    Preserve existing target hooks in order, adding Plymouth after display setup.
+   This works for both udev and systemd initramfs images: `plymouth` goes after
+   `kms` (or after `udev`/`systemd` without `kms`) and must precede `encrypt` or
+   `sd-encrypt`. The deprecated `sd-plymouth` and `plymouth-encrypt` hooks fail closed.
    Select `xodus` and rebuild the initramfs at the existing Plymouth step. Failure
    to build or select the theme aborts installation.
 3. Select the Xodus GRUB theme at the existing theme configuration step.

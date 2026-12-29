@@ -155,6 +155,49 @@ class PayloadContract(unittest.TestCase):
         for relative in payload.COMPONENT_EXECUTABLES:
             self.assertEqual((self.target / relative).stat().st_mode & 0o777, 0o755)
 
+    def hooks_after_boot(self, hooks):
+        write(self.target, 'etc/mkinitcpio.conf', f'HOOKS=({hooks})\n')
+        self.install('boot')
+        return (self.target / 'etc/mkinitcpio.conf').read_text()
+
+    def test_systemd_initramfs_gets_plymouth_after_kms_before_unlock(self):
+        hooks = self.hooks_after_boot(
+            'base systemd autodetect microcode modconf kms keyboard sd-vconsole block sd-encrypt filesystems fsck')
+        self.assertEqual(hooks, 'HOOKS=(base systemd autodetect microcode modconf kms plymouth '
+                                'keyboard sd-vconsole block sd-encrypt filesystems fsck)\n')
+
+    def test_systemd_initramfs_without_kms_gets_plymouth_after_systemd(self):
+        hooks = self.hooks_after_boot('base systemd autodetect modconf keyboard block filesystems fsck')
+        self.assertEqual(hooks, 'HOOKS=(base systemd plymouth autodetect modconf keyboard block filesystems fsck)\n')
+
+    def test_existing_plymouth_hook_is_kept_once(self):
+        hooks = self.hooks_after_boot('base systemd plymouth autodetect kms block filesystems')
+        self.assertEqual(hooks, 'HOOKS=(base systemd plymouth autodetect kms block filesystems)\n')
+
+    def test_deprecated_plymouth_hooks_fail(self):
+        for hooks in ('base systemd sd-plymouth kms block filesystems',
+                      'base udev kms plymouth-encrypt block filesystems'):
+            with self.subTest(hooks=hooks):
+                with self.assertRaisesRegex(ValueError, 'deprecated Plymouth hook'):
+                    self.hooks_after_boot(hooks)
+
+    def test_initramfs_needs_exactly_one_starter_hook(self):
+        for hooks in ('base kms block filesystems', 'base udev systemd kms block filesystems'):
+            with self.subTest(hooks=hooks):
+                with self.assertRaisesRegex(ValueError, 'exactly one of udev or systemd'):
+                    self.hooks_after_boot(hooks)
+
+    def test_plymouth_before_starter_fails(self):
+        with self.assertRaisesRegex(ValueError, 'runs before systemd'):
+            self.hooks_after_boot('base plymouth systemd kms block filesystems')
+
+    def test_plymouth_after_unlock_prompt_fails(self):
+        for hooks in ('base systemd block sd-encrypt kms filesystems',
+                      'base udev block encrypt plymouth filesystems'):
+            with self.subTest(hooks=hooks):
+                with self.assertRaisesRegex(ValueError, 'after the disk unlock prompt'):
+                    self.hooks_after_boot(hooks)
+
     def test_reviewed_old_dock_skins_removed_and_originals_retained(self):
         seed_old_dock(self.target)
         self.install()

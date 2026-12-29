@@ -553,15 +553,26 @@ def initramfs_hooks(target):
     hooks = match.group(1).split()
     if not hooks or any(not re.fullmatch(r'[a-zA-Z0-9_-]+', hook) for hook in hooks):
         fail('unreviewed installed initramfs hook syntax')
-    if 'systemd' in hooks or 'sd-plymouth' in hooks:
-        fail('installed systemd initramfs requires a separately reviewed Plymouth hook')
+    # The current plymouth package ships one `plymouth` hook for both busybox
+    # (udev) and systemd initramfs images; `sd-plymouth` and
+    # `plymouth-encrypt` are its deprecated predecessors and stay unreviewed.
+    if 'sd-plymouth' in hooks or 'plymouth-encrypt' in hooks:
+        fail('installed initramfs uses a deprecated Plymouth hook')
+    starters = [hook for hook in ('udev', 'systemd') if hook in hooks]
+    if len(starters) != 1:
+        fail('installed initramfs must start exactly one of udev or systemd')
     if 'plymouth' not in hooks:
         # Keep all target hooks in their existing order. Plymouth runs after
         # display setup and before any encrypt/password prompt hook.
-        position = hooks.index('kms') + 1 if 'kms' in hooks else hooks.index('udev') + 1 if 'udev' in hooks else 1
-        hooks.insert(position, 'plymouth')
+        anchor = 'kms' if 'kms' in hooks else starters[0]
+        hooks.insert(hooks.index(anchor) + 1, 'plymouth')
     if hooks.count('plymouth') != 1:
         fail('duplicate installed Plymouth hook')
+    position = hooks.index('plymouth')
+    if position < hooks.index(starters[0]):
+        fail('installed Plymouth hook runs before ' + starters[0])
+    if any(hook in hooks[:position] for hook in ('encrypt', 'sd-encrypt')):
+        fail('installed Plymouth hook runs after the disk unlock prompt')
     return path, text[:match.start()] + 'HOOKS=(' + ' '.join(hooks) + ')' + text[match.end():]
 
 
