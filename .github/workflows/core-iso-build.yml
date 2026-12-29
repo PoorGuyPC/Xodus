@@ -224,6 +224,15 @@ jobs:
               staging_dir=${efi_images[0]%/efiboot.img}
               test -d "$staging_dir" && test ! -L "$staging_dir"
               chown --reference=/build "$staging_dir"
+              # The live user home ships mode 0700 for its own uid. After the
+              # ISO is written, let only the checkout owner read that retained
+              # subtree (ACL, modes unchanged) so the host inventory can check
+              # the masked Welcome autostart entry.
+              live_home="$staging_dir/x86_64/airootfs/home/liveuser"
+              if [[ -d "$live_home" && ! -L "$live_home" ]]; then
+                setfacl -R -m "u:$(stat -c %u /build):rX" "$live_home"
+                setfacl -m "u:$(stat -c %u /build):x" "$staging_dir/x86_64/airootfs/home"
+              fi
             '
 
       - name: Inventory staged ISO payload
