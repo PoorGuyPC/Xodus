@@ -7,14 +7,14 @@ checked into Git so building the ISO needs neither ffmpeg nor Pillow.
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 from pathlib import Path
 import shutil
 import subprocess
-import sys
 import tempfile
 
-from PIL import Image, ImageEnhance
+from PIL import Image, ImageChops, ImageEnhance
 
 
 HERE = Path(__file__).resolve().parent
@@ -27,9 +27,9 @@ FRAME_COUNT = 241
 FRAME_RATE = 24
 
 
-def ffmpeg_executable() -> str:
-    if len(sys.argv) > 1:
-        return sys.argv[1]
+def ffmpeg_executable(requested: str | None) -> str:
+    if requested:
+        return requested
     found = shutil.which("ffmpeg")
     if found:
         return found
@@ -66,10 +66,12 @@ def make_menu_background(source: Image.Image, wordmark: Image.Image, *,
                          include_wordmark: bool) -> Image.Image:
     # The selected X1 frame is kept recognizable at the right. The left and
     # middle stay near black so firmware menu entries retain contrast.
+    # Composite with "lighter" rather than paste: the film's black is darker
+    # than the canvas, so a plain paste leaves visible box edges around it.
     canvas = Image.new("RGB", (1920, 1080), (2, 2, 8))
     subject = source.resize((1450, 816), Image.Resampling.LANCZOS)
     subject = ImageEnhance.Brightness(subject).enhance(0.42)
-    canvas.paste(subject, (620, 144))
+    lighten(canvas, subject, (620, 144))
     shade = Image.new("RGB", canvas.size, (1, 1, 5))
     for x in range(1920):
         # Deliberately fade out the video on the text side of the menu.
@@ -83,51 +85,92 @@ def make_menu_background(source: Image.Image, wordmark: Image.Image, *,
         word = wordmark.crop((255, 425, 1665, 655))
         word = word.resize((700, 114), Image.Resampling.LANCZOS)
         word = ImageEnhance.Brightness(word).enhance(1.8)
-        canvas.paste(word, (126, 106))
+        lighten(canvas, fade_edges(word, 28), (126, 106))
     return canvas
 
 
+def fade_edges(layer: Image.Image, margin: int) -> Image.Image:
+    # Darken the crop's border to black so its brightened haze has no edge.
+    mask = Image.new("L", layer.size, 0)
+    for inset in range(margin):
+        level = round(255 * (inset + 1) / margin)
+        mask.paste(level, (inset, inset, layer.width - inset, layer.height - inset))
+    return Image.composite(layer, Image.new("RGB", layer.size, (0, 0, 0)), mask)
+
+
+def lighten(canvas: Image.Image, layer: Image.Image, origin: tuple[int, int]) -> None:
+    left, top = origin
+    right = min(canvas.width, left + layer.width)
+    bottom = min(canvas.height, top + layer.height)
+    box = (left, top, right, bottom)
+    clipped = layer.crop((0, 0, right - left, bottom - top))
+    canvas.paste(ImageChops.lighter(canvas.crop(box), clipped), box)
+
+
 def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("ffmpeg", nargs="?", help="ffmpeg executable (default: PATH or imageio-ffmpeg)")
+    parser.add_argument("--menu-only", action="store_true",
+                        help="regenerate firmware/GRUB/BIOS artwork and keep the checked-in Plymouth frames")
+    args = parser.parse_args()
     if not MASTER.is_file() or hashlib.sha256(MASTER.read_bytes()).hexdigest() != EXPECTED_SHA256:
         raise SystemExit("approved boot master is missing or changed")
-    executable = ffmpeg_executable()
+    executable = ffmpeg_executable(args.ffmpeg)
     PLYMOUTH.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="xodus-boot-assets-") as temporary:
         temp = Path(temporary)
-        run_ffmpeg(
-            executable, "-i", str(MASTER), "-an", "-vf",
-            f"fps={FRAME_RATE},scale=960:540:flags=lanczos", str(temp / "frame-%03d.png"),
-        )
-        sampled = sorted(temp.glob("frame-*.png"))
-        if len(sampled) != FRAME_COUNT:
-            raise SystemExit(f"expected {FRAME_COUNT} source-rate frames, got {len(sampled)}")
-        # Plymouth/UEFI/GRUB accept RGB PNGs. Keep the violet gradients intact;
-        # only the BIOS vesamenu background needs a 256-colour palette.
-        for index, path in enumerate(sampled):
-            with Image.open(path) as image:
-                image.convert("RGB").save(PLYMOUTH / f"frame-{index:03d}.png", optimize=True)
-        still(executable, 8.5, temp / "x1.png")
-        still(executable, 4.5, temp / "wordmark.png")
-        with Image.open(temp / "x1.png") as x1, Image.open(temp / "wordmark.png") as word:
-            loader = make_menu_background(x1.convert("RGB"), word.convert("RGB"), include_wordmark=True)
-            grub = make_menu_background(x1.convert("RGB"), word.convert("RGB"), include_wordmark=False)
-            loader.save(ASSETS / "ploader-background.png", optimize=True)
-            grub.save(ASSETS / "grub-background.png", optimize=True)
-            bios = Image.new("RGB", (640, 480), (2, 2, 8))
-            bios_subject = grub.resize((640, 360), Image.Resampling.LANCZOS)
-            bios_subject = ImageEnhance.Brightness(bios_subject).enhance(0.5)
-            bios.paste(bios_subject, (0, 60))
-            quantized_png(bios, ASSETS / "syslinux-splash.png")
-        with Image.open(temp / "x1.png") as x1:
-            # The firmware tile references the same purple-lit X from the film.
-            icon = x1.convert("RGB").crop((470, 275, 1450, 835))
-            icon = icon.resize((128, 128), Image.Resampling.LANCZOS)
-            icon.save(ASSETS / "os_xodus.png", optimize=True)
+        if not args.menu_only:
+            export_frames(executable, temp)
+        menu_assets(executable, temp)
+    if not args.menu_only:
+        prune_frames()
+    write_manifest()
+
+
+def export_frames(executable: str, temp: Path) -> None:
+    run_ffmpeg(
+        executable, "-i", str(MASTER), "-an", "-vf",
+        f"fps={FRAME_RATE},scale=960:540:flags=lanczos", str(temp / "frame-%03d.png"),
+    )
+    sampled = sorted(temp.glob("frame-*.png"))
+    if len(sampled) != FRAME_COUNT:
+        raise SystemExit(f"expected {FRAME_COUNT} source-rate frames, got {len(sampled)}")
+    # Plymouth/UEFI/GRUB accept RGB PNGs. Keep the violet gradients intact;
+    # only the BIOS vesamenu background needs a 256-colour palette.
+    for index, path in enumerate(sampled):
+        with Image.open(path) as image:
+            image.convert("RGB").save(PLYMOUTH / f"frame-{index:03d}.png", optimize=True)
+
+
+def menu_assets(executable: str, temp: Path) -> None:
+    still(executable, 8.5, temp / "x1.png")
+    still(executable, 4.5, temp / "wordmark.png")
+    with Image.open(temp / "x1.png") as x1, Image.open(temp / "wordmark.png") as word:
+        loader = make_menu_background(x1.convert("RGB"), word.convert("RGB"), include_wordmark=True)
+        grub = make_menu_background(x1.convert("RGB"), word.convert("RGB"), include_wordmark=False)
+        loader.save(ASSETS / "ploader-background.png", optimize=True)
+        grub.save(ASSETS / "grub-background.png", optimize=True)
+        bios = Image.new("RGB", (640, 480), (2, 2, 8))
+        bios_subject = grub.resize((640, 360), Image.Resampling.LANCZOS)
+        bios_subject = ImageEnhance.Brightness(bios_subject).enhance(0.5)
+        lighten(bios, bios_subject, (0, 60))
+        quantized_png(bios, ASSETS / "syslinux-splash.png")
+    with Image.open(temp / "x1.png") as x1:
+        # The firmware tile references the same purple-lit X from the film.
+        icon = x1.convert("RGB").crop((470, 275, 1450, 835))
+        icon = icon.resize((128, 128), Image.Resampling.LANCZOS)
+        icon.save(ASSETS / "os_xodus.png", optimize=True)
+
+
+def prune_frames() -> None:
     # Remove only earlier generated samples in this tool's owned directory.
     expected = {f"frame-{index:03d}.png" for index in range(FRAME_COUNT)}
     for path in PLYMOUTH.glob("frame-*.png"):
         if path.name not in expected:
             path.unlink()
+
+
+def write_manifest() -> None:
     total = sum(p.stat().st_size for p in ASSETS.rglob("*.png"))
     manifest = HERE / "assets.sha256"
     manifest.write_text(
@@ -137,7 +180,7 @@ def main() -> None:
         ),
         encoding="ascii",
     )
-    print(f"Derived {FRAME_COUNT} Plymouth frames at {FRAME_RATE} fps and firmware assets ({total} bytes)")
+    print(f"Wrote boot asset manifest for {FRAME_COUNT} Plymouth frames and firmware assets ({total} bytes)")
 
 
 if __name__ == "__main__":
