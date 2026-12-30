@@ -34,7 +34,11 @@ MAX_EXCERPT = 200
 VISIBLE_KEY = re.compile(r"^(?:Name|GenericName|Comment|Description|Keywords|X-GNOME-FullName)(?:\[[^\]]+\])?$")
 JSON_VISIBLE_KEY = re.compile(r"^(?:Name|Description|Comment|GenericName|Keywords)(?:\[[^\]]+\])?$")
 DISPLAY_KEY = re.compile(r"(?i)^[\w.-]*(?:title|text|label|caption|message|description|comment|tooltip|"
-                         r"productname|versionedname|entryname|welcome|distributor|pretty_name)(?:\[[^\]]*\])?$")
+                         r"productname|versionedname|entryname|welcome|distributor|pretty_name|"
+                         r"friendly_name)(?:\[[^\]]*\])?$")
+# INI-style display keys are capitalised (Name=, GenericName=); lowercase "name"
+# in JSON or QML usually selects a component by its runtime ID.
+INI_DISPLAY_KEY = re.compile(r"^(?:Name|GenericName|X-GNOME-FullName)(?:\[[^\]]*\])?$")
 ASSIGNED_KEY = re.compile(r"([A-Za-z0-9_.\-\[\]@]+)[\"']?\s*[=:]\s*[\"']?$")
 QML_CALL = re.compile(r"\b(?:qsTr|qsTranslate|i18nc?|i18np|i18ncp|xi18nc?|tr)\s*\(\s*[\"'`]?$")
 LOG_CALL = re.compile(r"\b(?:console\.(?:log|debug|info|warn|error|trace)|print)\s*\(")
@@ -203,7 +207,14 @@ def read_text(path: Path) -> str | None:
         data = stream.read(MAX_TEXT_BYTES + 1)
     if len(data) > MAX_TEXT_BYTES or b"\0" in data[:8192]:
         return None
-    return data.decode("utf-8", errors="replace")
+    return data.decode("utf-8", errors="replace").removeprefix("\ufeff")
+
+
+def printable(name: str) -> str:
+    """File names that are not valid UTF-8 come back from os.walk with lone
+    surrogates, which cannot be written to the UTF-8 report or the log. Show
+    the undecodable bytes as backslash escapes instead."""
+    return name.encode("utf-8", "surrogateescape").decode("utf-8", "backslashreplace")
 
 
 def match_terms(text: str, terms: list) -> list:
@@ -241,13 +252,18 @@ def is_bare_identifier(prefix: str, segment: str, match: re.Match) -> bool:
     if after and after[0] not in "\"',;}])":
         return False
     if not before:
-        return True
+        # The term is alone on its line (HTML or text body, a list item):
+        # nothing marks it as a key's value, so treat it as shown.
+        return False
     if before[-1] not in "=:\"'`(":
         return False
     if QML_CALL.search(before):
         return False
     key = ASSIGNED_KEY.search(before)
-    return not (key and DISPLAY_KEY.match(key.group(1).rsplit(".", 1)[-1]))
+    if key is None:
+        return True
+    name = key.group(1)
+    return not (DISPLAY_KEY.match(name.rsplit(".", 1)[-1]) or INI_DISPLAY_KEY.match(name))
 
 
 def text_segments(mode: str, text: str):
@@ -384,7 +400,7 @@ class Scanner:
         reported_name_prefixes: set = set()
 
         def onerror(exc: OSError) -> None:
-            result.skipped.append({"root": root_name, "path": os.path.relpath(exc.filename, base)
+            result.skipped.append({"root": root_name, "path": printable(os.path.relpath(exc.filename, base))
                                    if exc.filename else "?", "reason": exc.strerror or str(exc)})
 
         globs = [g for s in surfaces for g in s.globs]
@@ -414,8 +430,8 @@ class Scanner:
             probe = re.sub(r"[-_.]+", " ", name)
             for term, _match in match_terms(probe, self.terms):
                 reported.add(rel)
-                self.record(result, Hit(root_name, rel, surface.id, term.id, term.kind, None, name,
-                                        term.kind in surface.fail))
+                self.record(result, Hit(root_name, printable(rel), surface.id, term.id, term.kind, None,
+                                        printable(name), term.kind in surface.fail))
             return
 
     def check_content(self, result, root_name, base, rel, surfaces) -> None:
@@ -423,20 +439,20 @@ class Scanner:
         try:
             info = os.lstat(path)
         except OSError as exc:
-            result.skipped.append({"root": root_name, "path": rel, "reason": exc.strerror or str(exc)})
+            result.skipped.append({"root": root_name, "path": printable(rel), "reason": exc.strerror or str(exc)})
             return
         if stat.S_ISLNK(info.st_mode):
-            result.skipped.append({"root": root_name, "path": rel, "reason": "symlink not followed"})
+            result.skipped.append({"root": root_name, "path": printable(rel), "reason": "symlink not followed"})
             return
         if not stat.S_ISREG(info.st_mode):
             return
         try:
             text = read_text(path)
         except OSError as exc:
-            result.skipped.append({"root": root_name, "path": rel, "reason": exc.strerror or str(exc)})
+            result.skipped.append({"root": root_name, "path": printable(rel), "reason": exc.strerror or str(exc)})
             return
         if text is None:
-            result.skipped.append({"root": root_name, "path": rel, "reason": "binary or larger than 4 MiB"})
+            result.skipped.append({"root": root_name, "path": printable(rel), "reason": "binary or larger than 4 MiB"})
             return
         result.files_examined += 1
         surface = surfaces[0]  # rules order decides which surface owns a path
@@ -445,7 +461,7 @@ class Scanner:
                 kind = term.kind
                 if kind == "label" and prefix is not None and is_bare_identifier(prefix, segment, match):
                     kind = "identifier"
-                self.record(result, Hit(root_name, rel, surface.id, term.id, kind, line,
+                self.record(result, Hit(root_name, printable(rel), surface.id, term.id, kind, line,
                                         excerpt(segment, match), kind in surface.fail))
 
 
@@ -533,8 +549,14 @@ def main(argv=None) -> int:
         print("residual branding scan: " + str(exc), file=sys.stderr)
         return 2
     scanner = Scanner(terms, surfaces, allowlist)
-    result = scanner.scan(roots)
-    json_path, md_path = write_reports(result, scanner, args.mode, args.output_dir)
+    try:
+        result = scanner.scan(roots)
+        json_path, md_path = write_reports(result, scanner, args.mode, args.output_dir)
+    except Exception as exc:  # exit 2 means the scan itself broke, in either mode; 1 means hits
+        import traceback
+        traceback.print_exc()
+        print(f"residual branding scan: scan aborted ({type(exc).__name__}: {exc})", file=sys.stderr)
+        return 2
     missing_required = sorted(set(args.require_root) & set(result.missing_roots))
     print(f"residual branding scan: {len(result.failing)} failing, {len(result.allowed)} allow-listed, "
           f"{len(result.info)} info, {result.files_examined} files examined; reports {json_path} {md_path}")

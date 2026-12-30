@@ -118,6 +118,17 @@ class BareIdentifierTests(unittest.TestCase):
         self.assertEqual(self.kinds("qml", 'label: "Welcome to pearOS"'), [("pearos-name", "label")])
         self.assertEqual(self.kinds("qml", 'console.log("PearCalendar: events raw =", raw)'), [])
 
+    def test_capitalised_ini_name_keys_and_lone_tokens_stay_labels(self):
+        # Name= / GenericName= / _k_friendly_name= in KDE configs and Konsole
+        # profiles are shown; a term alone on its line (HTML body, text file)
+        # has no key that marks it as an ID.
+        for line in ("Name=pearOS", "Name[de]=PearDock", "GenericName=NiceC0re",
+                     "_k_friendly_name=PearDock", "pearOS", "  NiceC0re", "PearDock,"):
+            self.assertEqual({k for _, k in self.kinds("text", line)}, {"label"}, line)
+        # Lowercase name in JSON or QML still selects a runtime ID.
+        self.assertEqual({k for _, k in self.kinds("text", '{"name":"PearClock"}')}, {"identifier"})
+        self.assertEqual(self.kinds("qml", 'property string name: "PearClock"'), [("pear-product", "identifier")])
+
     def test_desktop_and_metadata_names_are_always_labels(self):
         self.assertEqual(self.kinds("desktop-entry", "[Desktop Entry]\nName=pearOS\n"), [("pearos-name", "label")])
         self.assertEqual(self.kinds("metadata", "[Icon Theme]\nName=pearOS\n"), [("pearos-name", "label")])
@@ -260,6 +271,57 @@ class ScanTests(unittest.TestCase):
         code, report, _ = self.run_scan()
         self.assertEqual(code, 0)
         self.assertIn("usr/share/applications/blob.desktop", {s["path"] for s in report["skipped"]})
+
+    def test_undecodable_file_names_are_reported_not_fatal(self):
+        # os.walk returns lone surrogates for names that are not UTF-8; the
+        # JSON report and the log must still be written, in report mode too.
+        raw = os.fsencode(str(self.image)) + b"/usr/share/wallpapers/pearOS-\xff"
+        os.makedirs(raw)
+        (Path(os.fsdecode(os.fsencode(str(self.image)) + b"/usr/share/applications/x\xfe.desktop"))
+         .write_bytes(b"[Desktop Entry]\nName=pearOS \xff\n"))
+        code, report, out = self.run_scan(mode="report")
+        self.assertEqual(code, 0)
+        got = self.failing(report)
+        self.assertIn(("usr/share/wallpapers/pearOS-\\xff", "pearos-name"), got)
+        self.assertIn(("usr/share/applications/x\\xfe.desktop", "pearos-name"), got)
+        self.assertIn("pearOS-\\xff", out)
+
+    def test_metadata_with_byte_order_mark_is_parsed(self):
+        (self.image / "usr/share/plasma/look-and-feel/x").mkdir(parents=True)
+        (self.image / "usr/share/plasma/look-and-feel/x/metadata.json").write_bytes(
+            b"\xef\xbb\xbf" + json.dumps({"KPlugin": {"Name": "pearOS Look"}}).encode())
+        code, report, _ = self.run_scan()
+        self.assertEqual(code, 1)
+        self.assertIn(("usr/share/plasma/look-and-feel/x/metadata.json", "pearos-name"), self.failing(report))
+
+    def test_installer_scripts_and_konsole_profiles_are_scanned(self):
+        inst = self.image / "usr/share/pearOS-installer"
+        write(inst / "system_install/frontend/main.js",
+              '// pearOS installer main\nconsole.log("pearOS boot");\nwin.setTitle("pearOS Installer");\n')
+        write(inst / "post-install/post_setup", 'cat > "$F" <<EOF\nName=pearOS First Theme Setup\nEOF\n')
+        write(self.image / "etc/skel/.local/share/konsole/pearOS Normal.profile", "[General]\nName=pearOS Normal\n")
+        code, report, _ = self.run_scan()
+        self.assertEqual(code, 1)
+        got = self.failing(report)
+        self.assertIn(("usr/share/pearOS-installer/system_install/frontend/main.js", "pearos-name"), got)
+        self.assertIn(("usr/share/pearOS-installer/post-install/post_setup", "pearos-name"), got)
+        self.assertIn(("etc/skel/.local/share/konsole/pearOS Normal.profile", "pearos-name"), got)
+        lines = [h["line"] for h in report["failing"] if h["path"].endswith("main.js")]
+        self.assertEqual(lines, [3])  # comment and console.log lines are not shown to users
+
+    def test_scan_crash_exits_2_not_1(self):
+        def boom(*_args, **_kwargs):
+            raise RuntimeError("simulated scanner bug")
+        original = scan.Scanner.scan
+        scan.Scanner.scan = boom
+        try:
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as err:
+                code = scan.main(["--root", f"image={self.image}", "--output-dir", str(self.base / "o"),
+                                  "--mode", "report"])
+        finally:
+            scan.Scanner.scan = original
+        self.assertEqual(code, 2)
+        self.assertIn("scan aborted (RuntimeError", err.getvalue())
 
     def test_iso_profile_and_artifact_roots(self):
         iso, profile, artifacts = self.base / "iso", self.base / "profile", self.base / "artifacts"
