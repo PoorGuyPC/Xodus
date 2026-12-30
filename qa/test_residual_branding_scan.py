@@ -331,6 +331,7 @@ class ScanTests(unittest.TestCase):
         write(profile / "efiboot/ploader/ploader.conf", 'menuentry "Xodus arch" {\n')
         write(profile / "efiboot/ploader/theme/icons/os_pearos.png", "png")
         write(profile / "efiboot/ploader/theme/icons/os_manjaro.png", "png")
+        write(profile / "efiboot/ploader/theme/pearOS-splash.png", "png")
         write(artifacts / "Xodus-reference-2026.12.30-x86_64.iso", "iso")
         write(artifacts / "pearOS-NiceC0re-x86_64.iso", "iso")
         code, report, _ = self.run_scan(roots=[f"image={self.image}", f"iso={iso}", f"profile={profile}",
@@ -340,7 +341,9 @@ class ScanTests(unittest.TestCase):
         got = self.failing(report)
         self.assertIn(("loader/entries/01.conf", "pearos-name"), got)
         self.assertIn(("pearOS", "pearos-name"), got)
-        self.assertIn(("efiboot/ploader/theme/icons/os_pearos.png", "pearos-name"), got)
+        self.assertIn(("efiboot/ploader/theme/pearOS-splash.png", "pearos-name"), got)
+        # The unused per-OS icon is allow-listed by its exact path only.
+        self.assertNotIn(("efiboot/ploader/theme/icons/os_pearos.png", "pearos-name"), got)
         self.assertIn(("pearOS-NiceC0re-x86_64.iso", "pearos-name"), got)
         self.assertNotIn(("syslinux/archiso_head.cfg", "pearos-name"), got)
         self.assertNotIn(("efiboot/ploader/theme/icons/os_manjaro.png", "manjaro-name"), got)
@@ -377,6 +380,50 @@ class ShippedFilesTests(unittest.TestCase):
         entries = scan.load_allowlist(scan.DEFAULT_ALLOWLIST, terms, surfaces)
         self.assertTrue(all(len(e.reason) >= 10 for e in entries))
         self.assertEqual({s.root for s in surfaces}, {"image", "iso", "profile", "artifacts"})
+
+    def test_first_scan_id_hits_are_allowed_narrowly(self):
+        # The seven hits from the first CI scan (PR #210) that are runtime IDs or unused icons.
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            image, iso, profile = base / "image", base / "iso", base / "profile"
+            clean_image(image)
+            setup = image / "usr/share/pearOS-installer/system_install/setup"
+            write(setup, "\n".join([
+                'pacman-key --populate archlinux manjaro &> /dev/null || echo "Warning: keyring populate failed"',
+                'pacman-key --add "/extras/keys/pearos.gpg" || echo "Warning: failed to import pearos keyring"',
+                'pacman-key --lsign-key 4C1A9F3C131ACA95 || echo "Warning: failed to lsign pearos key"',
+                'echo "Welcome to pearOS"',
+                'grub-install --bootloader-id=pearOS --removable']) + "\n")
+            write(image / "usr/share/pearOS-installer/post-install/post_setup",
+                  '    SDDM_THEMES="Xodus pearOS pearOS-dark"\necho "Configuring passwordless sudo for pearOS apps..."\n')
+            write(image / "etc/skel/.config/konsolerc", "[Desktop Entry]\nDefaultProfile=pearOS Normal.profile\n")
+            write(iso / "EFI/BOOT/theme/icons/os_pearos.png", "png")
+            write(profile / "efiboot/ploader/theme/icons/os_pearos.png", "png")
+            write(profile / "efiboot/ploader/theme/icons/os_pearos-v2.png", "png")
+            argv = ["--root", f"image={image}", "--root", f"iso={iso}", "--root", f"profile={profile}",
+                    "--output-dir", str(base / "out")]
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                code = scan.main(argv)
+            report = json.loads((base / "out/xodus-residual-branding-report.json").read_text())
+        mine = ("usr/share/pearOS-installer/", "etc/skel/.config/konsolerc", "EFI/", "efiboot/")
+        allowed = sorted({(h["path"], h["line"]) for h in report["allowed"] if h["path"].startswith(mine)})
+        self.assertEqual(allowed, [
+            ("EFI/BOOT/theme/icons/os_pearos.png", None),
+            ("efiboot/ploader/theme/icons/os_pearos.png", None),
+            ("etc/skel/.config/konsolerc", 2),
+            ("usr/share/pearOS-installer/post-install/post_setup", 1),
+            ("usr/share/pearOS-installer/system_install/setup", 1),
+            ("usr/share/pearOS-installer/system_install/setup", 2),
+            ("usr/share/pearOS-installer/system_install/setup", 3),
+        ])
+        # Shown text on the same files, and a renamed icon, still fail.
+        self.assertEqual(code, 1)
+        self.assertEqual(sorted({(h["path"], h["line"]) for h in report["failing"]}), [
+            ("efiboot/ploader/theme/icons/os_pearos-v2.png", None),
+            ("usr/share/pearOS-installer/post-install/post_setup", 2),
+            ("usr/share/pearOS-installer/system_install/setup", 4),
+            ("usr/share/pearOS-installer/system_install/setup", 5),
+        ])
 
 
 if __name__ == "__main__":
