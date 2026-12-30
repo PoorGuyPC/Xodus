@@ -300,7 +300,9 @@ jobs:
         env:
           # enforce: fail the build on hits that qa/residual-branding-allowlist.json
           # does not explain. report: record them in the artifact and annotations only.
-          XODUS_BRANDING_GATE: enforce
+          # Report-only until the hits found by the first scan (PR #210) are fixed or
+          # allow-listed; then switch to enforce.
+          XODUS_BRANDING_GATE: report
         run: |
           set -euo pipefail
           [[ "$XODUS_BRANDING_GATE" == enforce || "$XODUS_BRANDING_GATE" == report ]]

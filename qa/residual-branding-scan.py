@@ -33,6 +33,11 @@ MAX_TEXT_BYTES = 4 * 1024 * 1024
 MAX_EXCERPT = 200
 VISIBLE_KEY = re.compile(r"^(?:Name|GenericName|Comment|Description|Keywords|X-GNOME-FullName)(?:\[[^\]]+\])?$")
 JSON_VISIBLE_KEY = re.compile(r"^(?:Name|Description|Comment|GenericName|Keywords)(?:\[[^\]]+\])?$")
+DISPLAY_KEY = re.compile(r"(?i)^[\w.-]*(?:title|text|label|caption|message|description|comment|tooltip|"
+                         r"productname|versionedname|entryname|welcome|distributor|pretty_name)(?:\[[^\]]*\])?$")
+ASSIGNED_KEY = re.compile(r"([A-Za-z0-9_.\-\[\]@]+)[\"']?\s*[=:]\s*[\"']?$")
+QML_CALL = re.compile(r"\b(?:qsTr|qsTranslate|i18nc?|i18np|i18ncp|xi18nc?|tr)\s*\(\s*[\"'`]?$")
+LOG_CALL = re.compile(r"\b(?:console\.(?:log|debug|info|warn|error|trace)|print)\s*\(")
 QML_STRING = re.compile(r'"(?:[^"\\\n]|\\.)*"|\'(?:[^\'\\\n]|\\.)*\'|`(?:[^`\\]|\\.)*`')
 
 
@@ -222,12 +227,40 @@ def strip_comment(line: str) -> str | None:
     return line
 
 
+def is_bare_identifier(prefix: str, segment: str, match: re.Match) -> bool:
+    """True when a label-shaped match is the whole value of a non-display key or literal.
+
+    plugin=PearDock, Theme=pearOS or "name":"PearClock" select a component by its
+    runtime ID; title-text: "pearOS" or text: "pearOS" is shown to the user.
+    """
+    token = match.group(0)
+    if any(ch.isspace() for ch in token):
+        return False
+    before = (prefix + segment[:match.start()]).rstrip()
+    after = segment[match.end():].lstrip()
+    if after and after[0] not in "\"',;}])":
+        return False
+    if not before:
+        return True
+    if before[-1] not in "=:\"'`(":
+        return False
+    if QML_CALL.search(before):
+        return False
+    key = ASSIGNED_KEY.search(before)
+    return not (key and DISPLAY_KEY.match(key.group(1).rsplit(".", 1)[-1]))
+
+
 def text_segments(mode: str, text: str):
-    """Yield (line_number, segment) pairs that a user can see for this mode."""
+    """Yield (line_number, segment, prefix) for what a user can see in this mode.
+
+    prefix is the text before the segment on its line, used to tell a bare
+    identifier value from a display string; None means every match is a label
+    (desktop-entry and metadata modes only yield display keys).
+    """
     if mode == "text":
         for number, line in enumerate(text.splitlines(), 1):
             if strip_comment(line) is not None:
-                yield number, line
+                yield number, line, ""
         return
     if mode == "qml":
         in_block = False
@@ -242,10 +275,10 @@ def text_segments(mode: str, text: str):
                     line = before + after.split("*/", 1)[1]
                 else:
                     line, in_block = before, True
-            if line.lstrip().startswith("//") or line.lstrip().startswith("import "):
+            if line.lstrip().startswith("//") or line.lstrip().startswith("import ") or LOG_CALL.search(line):
                 continue
             for literal in QML_STRING.finditer(line):
-                yield number, literal.group(0)[1:-1]
+                yield number, literal.group(0)[1:-1], line[:literal.start() + 1]
         return
     if mode == "metadata" and text.lstrip().startswith(("{", "[")):
         try:
@@ -253,7 +286,8 @@ def text_segments(mode: str, text: str):
         except ValueError:
             document = None
         if document is not None:
-            yield from json_visible(document)
+            for number, value in json_visible(document):
+                yield number, value, None
             return
     # desktop-entry, and INI-style metadata (metadata.desktop, *.colors, index.theme)
     section, hidden, pending = None, False, []
@@ -273,7 +307,7 @@ def text_segments(mode: str, text: str):
             if section != "Desktop Entry" and not (section or "").startswith("Desktop Action "):
                 continue
         if VISIBLE_KEY.match(key):
-            pending.append((number, value))
+            pending.append((number, value, None))
     if not hidden:
         yield from pending
 
@@ -406,10 +440,13 @@ class Scanner:
             return
         result.files_examined += 1
         surface = surfaces[0]  # rules order decides which surface owns a path
-        for line, segment in text_segments(surface.mode, text):
+        for line, segment, prefix in text_segments(surface.mode, text):
             for term, match in match_terms(segment, self.terms):
-                self.record(result, Hit(root_name, rel, surface.id, term.id, term.kind, line,
-                                        excerpt(segment, match), term.kind in surface.fail))
+                kind = term.kind
+                if kind == "label" and prefix is not None and is_bare_identifier(prefix, segment, match):
+                    kind = "identifier"
+                self.record(result, Hit(root_name, rel, surface.id, term.id, kind, line,
+                                        excerpt(segment, match), kind in surface.fail))
 
 
 def write_reports(result: Result, scanner: Scanner, mode: str, output: Path) -> tuple[Path, Path]:

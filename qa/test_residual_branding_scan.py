@@ -81,6 +81,48 @@ class TermTests(unittest.TestCase):
             self.assertEqual(self.ids(text), [], text)
 
 
+class BareIdentifierTests(unittest.TestCase):
+    """Lines taken from the first Core ISO Build scan (run 52823647703)."""
+
+    def setUp(self):
+        self.terms, _ = scan.load_rules(scan.DEFAULT_RULES)
+
+    def kinds(self, mode, text):
+        kinds = []
+        for _, segment, prefix in scan.text_segments(mode, text):
+            for term, match in scan.match_terms(segment, self.terms):
+                kind = term.kind
+                if kind == "label" and prefix is not None and scan.is_bare_identifier(prefix, segment, match):
+                    kind = "identifier"
+                kinds.append((term.id, kind))
+        return kinds
+
+    def test_config_ids_are_identifiers(self):
+        for line in ("plugin=PearDock", "Theme=pearOS", "Image=pearOS",
+                     '[{"id":105,"name":"PearAppTitle","title":"Xodus App Title"}]'):
+            self.assertEqual({k for _, k in self.kinds("text", line)}, {"identifier"}, line)
+
+    def test_display_values_stay_labels(self):
+        for line in ('text="pearOS Bootloader"', "DefaultProfile=pearOS Normal.profile",
+                     "activate widget 142=Meta+Space,none,Activate Pear Dock Widget",
+                     'name: "Preparing your system for pearOS NiceC0re"', "productName: pearOS",
+                     'title-text: "pearOS"', "pearOS NiceC0re \\r (\\l)",
+                     "grub-install --bootloader-id=pearOS --removable", 'GRUB_DISTRIBUTOR="pearOS"'):
+            self.assertIn("label", {k for _, k in self.kinds("text", line)}, line)
+
+    def test_qml_literals(self):
+        self.assertEqual(self.kinds("qml", 'if (plasmoid.pluginName === "PearDock") {}'),
+                         [("pear-product", "identifier")])
+        self.assertEqual(self.kinds("qml", 'Text { text: "PearDock" }'), [("pear-product", "label")])
+        self.assertEqual(self.kinds("qml", 'title: i18n("PearClock")'), [("pear-product", "label")])
+        self.assertEqual(self.kinds("qml", 'label: "Welcome to pearOS"'), [("pearos-name", "label")])
+        self.assertEqual(self.kinds("qml", 'console.log("PearCalendar: events raw =", raw)'), [])
+
+    def test_desktop_and_metadata_names_are_always_labels(self):
+        self.assertEqual(self.kinds("desktop-entry", "[Desktop Entry]\nName=pearOS\n"), [("pearos-name", "label")])
+        self.assertEqual(self.kinds("metadata", "[Icon Theme]\nName=pearOS\n"), [("pearos-name", "label")])
+
+
 class GlobTests(unittest.TestCase):
     def test_double_star(self):
         rx = scan.glob_regex("usr/share/**/*.desktop")

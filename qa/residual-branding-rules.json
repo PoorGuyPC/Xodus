@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "description": "Residual upstream branding scan for the staged Xodus image. Terms come from the identity overlay's replaced strings (overlay/apply-xodus-identity.sh, overlay/identity/settings/upstream-os-release, apply-*-identity helpers) and the upstream package names in pear/airootfs/etc/packages.x86_64. 'label' terms are display names; 'identifier' terms are any token that names an upstream component. Each surface lists which kinds fail the gate there; other kinds are reported as info.",
+  "description": "Residual upstream branding scan for the staged Xodus image. Terms come from the identity overlay's replaced strings (overlay/apply-xodus-identity.sh, overlay/identity/settings/upstream-os-release, apply-*-identity helpers) and the upstream package names in pear/airootfs/etc/packages.x86_64. 'label' terms are display names; 'identifier' terms are any token that names an upstream component. Each surface lists which kinds fail the gate there; other kinds are reported as info. In text and QML modes a label-shaped match that is the whole value of a non-display key or string literal (plugin=PearDock, Theme=pearOS, \"name\":\"PearClock\") counts as an identifier; display keys (title, text, label, productName, ...) and multi-word strings stay labels. Display-manager cursor/theme IDs are info because docs/shell-identity.md keeps upstream runtime IDs.",
   "terms": [
     {"id": "pearos-name", "kind": "label", "pattern": "(?i)(?<![\\w./\\\\-])pear[ ]?os(?![\\w./\\\\-])", "description": "pearOS or pear OS as a standalone word"},
     {"id": "pear-word", "kind": "label", "pattern": "(?<![\\w./\\\\-])Pear(?![\\w./\\\\-])", "description": "Pear as a standalone capitalised word (Pear ID, The Pear Project)"},
@@ -31,7 +31,7 @@
      "paths": ["etc/xdg/*rc", "etc/xdg/kdeglobals", "etc/skel/.config/kdeglobals", "home/*/.config/kdeglobals", "etc/xdg/kdedefaults/**", "etc/skel/.config/*rc", "etc/skel/.config/kdedefaults/**",
                "home/*/.config/*rc", "home/*/.config/kdedefaults/**", "usr/share/plasma/look-and-feel/*/contents/defaults",
                "usr/share/plasma/look-and-feel/*/contents/layouts/*.js", "usr/share/plasma/shells/*/contents/defaults"]},
-    {"id": "display-manager", "root": "image", "mode": "text", "fail": ["label", "identifier"],
+    {"id": "display-manager", "root": "image", "mode": "text", "fail": ["label"],
      "paths": ["etc/sddm.conf", "etc/sddm.conf.d/*.conf", "usr/lib/sddm/sddm.conf.d/*.conf"]},
     {"id": "sddm-theme-text", "root": "image", "mode": "text", "fail": ["label"],
      "paths": ["usr/share/sddm/themes/**/*.conf", "usr/share/sddm/themes/**/*.conf.user"]},
@@ -40,7 +40,7 @@
                "usr/share/pearOS-installer/**/*.qml", "usr/share/plasma/**/*.js"]},
     {"id": "boot-config", "root": "image", "mode": "text", "fail": ["label", "identifier"],
      "paths": ["etc/default/grub", "etc/plymouth/plymouthd.conf", "usr/share/plymouth/plymouthd.defaults"]},
-    {"id": "boot-theme-text", "root": "image", "mode": "text", "fail": ["label"],
+    {"id": "boot-theme-text", "root": "image", "mode": "text", "fail": ["label", "identifier"],
      "paths": ["usr/share/plymouth/themes/**/*.plymouth", "usr/share/plymouth/themes/**/*.script", "usr/share/grub/themes/**/theme.txt"]},
     {"id": "installer-branding", "root": "image", "mode": "text", "fail": ["label"],
      "paths": ["usr/share/calamares/branding/**/*.desc", "usr/share/calamares/branding/**/*.yaml", "usr/share/calamares/branding/**/*.conf",
