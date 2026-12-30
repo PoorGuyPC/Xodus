@@ -48,6 +48,10 @@ jobs:
           python3 qa/check_shell_syntax_invocations.py
           python3 -m unittest qa/test_check_shell_syntax_invocations.py
 
+      - name: Residual branding scanner tests
+        shell: bash
+        run: python3 -m unittest qa/test_residual_branding_scan.py
+
       - name: Required architecture docs
         shell: bash
         run: |
