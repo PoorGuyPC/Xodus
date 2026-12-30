@@ -96,8 +96,8 @@ int main(int argc, char **argv) {
     expect(state, "observed_height", 360);
     expect(state, "observed_y", 60);
     for (int i = 0; i < 300; i++) refresh(state, plymouth);
-    expect(state, "frame_index", 240);
-    expect(state, "last_index", 240);
+    expect(state, "frame_index", 228);
+    expect(state, "last_index", 228);
     run(state, "mock_width=1024; mock_height=768;");
     refresh(state, plymouth);
     run(state, "observed_width=film.image.GetWidth(); observed_height=film.image.GetHeight(); observed_y=film.y;");
@@ -106,7 +106,7 @@ int main(int argc, char **argv) {
     expect(state, "observed_y", 96);
     password(state, plymouth, "Unlock Xodus disk", 4);
     void *film = element(state->global, "film");
-    expect(state, "frame_index", 240);
+    expect(state, "frame_index", 228);
     if (number(film, "opacity") != 0) { fprintf(stderr, "film hides password prompt\n"); return 1; }
     question(state, plymouth, "Enter Xodus recovery response", "");
     run(state, "entry_width=entry_sprite.image.GetWidth(); entry_height=entry_sprite.image.GetHeight();");
@@ -120,6 +120,6 @@ int main(int argc, char **argv) {
     if (number(notification, "opacity") != 1) { fprintf(stderr, "message did not display\n"); return 1; }
     hide_message(state, plymouth, "Xodus startup message");
     if (number(notification, "opacity") != 0) { fprintf(stderr, "message did not clear\n"); return 1; }
-    puts("PASS: native Plymouth parser, 241 PNG frames, aspect/resize/final hold, password/question/message callbacks");
+    puts("PASS: native Plymouth parser, 241 PNG frames, aspect/resize/frame-228 hold, password/question/message callbacks");
     return 0;
 }

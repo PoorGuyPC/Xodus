@@ -553,16 +553,54 @@ def initramfs_hooks(target):
     hooks = match.group(1).split()
     if not hooks or any(not re.fullmatch(r'[a-zA-Z0-9_-]+', hook) for hook in hooks):
         fail('unreviewed installed initramfs hook syntax')
-    if 'systemd' in hooks or 'sd-plymouth' in hooks:
-        fail('installed systemd initramfs requires a separately reviewed Plymouth hook')
+    # The current plymouth package ships one `plymouth` hook for both busybox
+    # (udev) and systemd initramfs images; `sd-plymouth` and
+    # `plymouth-encrypt` are its deprecated predecessors and stay unreviewed.
+    if 'sd-plymouth' in hooks or 'plymouth-encrypt' in hooks:
+        fail('installed initramfs uses a deprecated Plymouth hook')
+    starters = [hook for hook in ('udev', 'systemd') if hook in hooks]
+    if len(starters) != 1:
+        fail('installed initramfs must start exactly one of udev or systemd')
     if 'plymouth' not in hooks:
         # Keep all target hooks in their existing order. Plymouth runs after
         # display setup and before any encrypt/password prompt hook.
-        position = hooks.index('kms') + 1 if 'kms' in hooks else hooks.index('udev') + 1 if 'udev' in hooks else 1
-        hooks.insert(position, 'plymouth')
+        anchor = 'kms' if 'kms' in hooks else starters[0]
+        hooks.insert(hooks.index(anchor) + 1, 'plymouth')
     if hooks.count('plymouth') != 1:
         fail('duplicate installed Plymouth hook')
+    position = hooks.index('plymouth')
+    if position < hooks.index(starters[0]):
+        fail('installed Plymouth hook runs before ' + starters[0])
+    if any(hook in hooks[:position] for hook in ('encrypt', 'sd-encrypt')):
+        fail('installed Plymouth hook runs after the disk unlock prompt')
     return path, text[:match.start()] + 'HOOKS=(' + ' '.join(hooks) + ')' + text[match.end():]
+
+
+PLYMOUTH_INSTALL_HOOK = 'usr/lib/initcpio/install/plymouth'
+# Some distro rebuilds of plymouth (Manjaro's, which the pearOS package
+# sources can supply) hard-code a distro logo in their mkinitcpio hook that
+# only that distro's filesystem package installs. mkinitcpio then fails on
+# an Arch filesystem. Only these reviewed logo paths may be filled in, and
+# only with the Xodus mark; any other missing hook file fails closed.
+PLYMOUTH_LOGO_FALLBACKS = frozenset({'usr/share/pixmaps/manjaro-logo.png'})
+PLYMOUTH_LOGO_SOURCE = 'usr/share/pixmaps/xodus-app-icon.png'
+
+
+def plymouth_hook_logos(source, target):
+    hook = target / PLYMOUTH_INSTALL_HOOK
+    if not hook.exists() and not hook.is_symlink():
+        return []  # mkinitcpio itself reports a missing plymouth hook.
+    text = safe(target, PLYMOUTH_INSTALL_HOOK, True).read_text(encoding='utf-8', errors='replace')
+    wanted = sorted(set(re.findall(r'(?<![\w./-])/(usr/share/pixmaps/[A-Za-z0-9._-]+\.png)', text)))
+    updates = []
+    for relative in wanted:
+        path = safe(target, relative)
+        if path.is_file():
+            continue
+        if relative not in PLYMOUTH_LOGO_FALLBACKS:
+            fail('installed Plymouth hook needs an unreviewed missing file: ' + relative)
+        updates.append((path, safe(source, PLYMOUTH_LOGO_SOURCE, True).read_bytes(), 0o644, None))
+    return updates
 
 
 def release_link(target):
@@ -769,6 +807,7 @@ def install(source, target, expected_source, phase='full'):
     if phase == 'boot':
         hooks, contents = initramfs_hooks(target)
         updates.append((hooks, contents.encode(), 0o644, None))
+        updates.extend(plymouth_hook_logos(source, target))
     release = None
     removals, removal_directories = [], []
     receipt = None
