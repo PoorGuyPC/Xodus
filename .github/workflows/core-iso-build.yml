@@ -314,6 +314,44 @@ jobs:
           compression-level: 0
           retention-days: 7
 
+      - name: Scan staged image for residual upstream branding
+        shell: bash
+        env:
+          # enforce: fail the build on hits that qa/residual-branding-allowlist.json
+          # does not explain. report: record them in the artifact and annotations only.
+          # Report-only until the hits found by the first scan (PR #210) are fixed or
+          # allow-listed; then switch to enforce. The scan runs after the ISO upload so
+          # a hit (enforce) or a scanner error never withholds the ISO evidence; the
+          # failed run still blocks every consumer, which all require a successful run.
+          XODUS_BRANDING_GATE: report
+        run: |
+          set -euo pipefail
+          [[ "$XODUS_BRANDING_GATE" == enforce || "$XODUS_BRANDING_GATE" == report ]]
+          python3 -m unittest qa/test_residual_branding_scan.py
+          shopt -s nullglob
+          stages=(pearos-iso/work/tmp.*/x86_64/airootfs)
+          isofs=(pearos-iso/work/tmp.*/iso)
+          (( ${#stages[@]} == 1 )) || { echo "Expected one retained airootfs" >&2; exit 1; }
+          roots=(--root "image=${stages[0]}" --root profile=pearos-iso/pear --root artifacts=pearos-iso)
+          required=(--require-root image --require-root profile --require-root artifacts)
+          if (( ${#isofs[@]} == 1 )); then
+            roots+=(--root "iso=${isofs[0]}")
+            required+=(--require-root iso)
+          fi
+          python3 qa/residual-branding-scan.py "${roots[@]}" "${required[@]}" \
+            --output-dir residual-branding --mode "$XODUS_BRANDING_GATE" --github-annotations
+
+      - name: Upload residual branding report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xodus-residual-branding-report
+          path: |
+            residual-branding/xodus-residual-branding-report.json
+            residual-branding/xodus-residual-branding-report.md
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Preserve failure diagnostics
         if: failure()
         shell: bash
